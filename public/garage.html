@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Garage</title>
+<style>
+:root{--fg:#eef3f8;--ac:#ffb020;--pn:rgba(10,12,16,.86);--bd:#2a323d}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#14171d;color:var(--fg);font-family:system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
+aside{position:fixed;left:12px;top:12px;bottom:12px;width:300px;background:var(--pn);border:1px solid var(--bd);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;overflow:hidden;backdrop-filter:blur(10px)}
+h1{margin:0;font-size:22px}.sub{margin:0;font-size:13px;opacity:.7}
+ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1;display:flex;flex-direction:column;gap:6px}
+li{display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--bd);border-radius:10px;cursor:pointer;background:#12161c}
+li:hover{border-color:#556}li.on{border-color:var(--ac);background:#1d1a10}
+li b{flex:1;font-size:14px;line-height:1.25}li small{font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.6;display:block;font-weight:400}
+li button.del{background:none;color:#ff7b7b;border:0;font-size:16px;padding:2px 6px;cursor:pointer}
+.drop{display:block;border:2px dashed #3a4350;border-radius:10px;padding:12px;text-align:center;font-size:13px;cursor:pointer;opacity:.9}
+.drop.over{border-color:var(--ac);background:#1d1a10}
+#status{margin:0;font-size:12px;line-height:1.5;max-height:90px;overflow:auto;white-space:pre-line}
+details{font-size:12px;opacity:.85}details summary{cursor:pointer}details p{margin:6px 0}
+a{color:var(--ac)}
+code{background:#222a33;padding:1px 4px;border-radius:4px}
+#bar{position:fixed;left:336px;right:12px;bottom:12px;background:var(--pn);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;backdrop-filter:blur(10px)}
+#carTitle{font-weight:700;font-size:16px;min-width:140px}
+#carTitle small{display:block;font-weight:400;font-size:12px;opacity:.7}
+#sw{display:flex;gap:7px;align-items:center;flex-wrap:wrap;flex:1}
+#sw button.s{width:30px;height:30px;border-radius:50%;border:2px solid var(--bd);padding:0;cursor:pointer}
+#sw button.s.on{border-color:#fff}
+#custom{width:36px;height:30px;padding:0;border:0;background:none;cursor:pointer}
+button.main{background:var(--ac);color:#111;border:0;border-radius:10px;padding:11px 20px;font-size:15px;font-weight:700;cursor:pointer}
+.ghost{color:var(--fg);text-decoration:none;font-size:14px;padding:10px 12px;border:1px solid var(--bd);border-radius:10px}
+#hint{position:fixed;right:18px;top:16px;font-size:12px;opacity:.6}
+@media(max-width:760px){aside{right:12px;width:auto;bottom:auto;height:42vh}#bar{left:12px}#hint{display:none}}
+</style></head><body>
+<canvas id="c"></canvas>
+<aside>
+ <h1>🔧 Garage</h1>
+ <p class="sub">Pick a car and its colour, then drive it in the game.</p>
+ <ul id="list"></ul>
+ <label class="drop" id="drop">⬆ Upload car code (<code>.js</code>) — pick many files at once, or drop them here<input id="file" type="file" accept=".js,.txt" multiple hidden></label>
+ <p id="status"></p>
+ <details><summary>How do I make a car file?</summary>
+  <p>A car file is JavaScript that returns a car description. <a href="cars/car-template.js" download>Download the template</a> — it has the full format and a working example car.</p>
+  <p>Car files run as code in your browser, so only upload files you trust. Uploaded cars are saved in this browser.</p></details>
+</aside>
+<div id="hint">Drag to rotate · scroll to zoom</div>
+<section id="bar">
+ <span id="carTitle">Loading…</span>
+ <span id="sw"></span>
+ <a class="ghost" href="car.html">← Back to game</a>
+ <button class="main" id="drive">Drive this car ▶</button>
+</section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),T=THREE,LS_CARS='garage.cars.v1',LS_SEL='garage.sel.v1';
+const DEFAULT_PAINTS=[['Red',0xc8202a],['Orange',0xff6b1a],['Yellow',0xf5c71a],['Green',0x2f9e44],['Blue',0x2b6fd6],['White',0xeef3f8],['Silver',0x9aa3ad],['Black',0x15171a]].map(a=>({name:a[0],color:a[1],hex:'#'+a[1].toString(16).padStart(6,'0'),finish:'Gloss'}));
+const hex6=n=>'#'+n.toString(16).padStart(6,'0');
+const rd=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||'null')||d}catch(e){return d}};
+// ---------- 3D showroom
+const R=new T.WebGLRenderer({canvas:$('c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.outputEncoding=T.sRGBEncoding;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
+const scene=new T.Scene();scene.background=new T.Color(0x14171d);scene.fog=new T.Fog(0x14171d,16,42);
+const cam=new T.PerspectiveCamera(36,1,.1,100);
+scene.add(new T.HemisphereLight(0xffffff,0x223344,.55));const sun=new T.DirectionalLight(0xffffff,1.1);sun.position.set(4,8,5);scene.add(sun);const rim=new T.DirectionalLight(0x88aaff,.5);rim.position.set(-5,3,-4);scene.add(rim);
+scene.add(new T.Mesh(new T.CircleGeometry(10,64).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x20242c,roughness:.55,metalness:.3})));
+const ring=new T.Mesh(new T.RingGeometry(3.3,3.38,64).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xffb020}));ring.position.y=.01;scene.add(ring);
+(function(){const pm=new T.PMREMGenerator(R);pm.compileEquirectangularShader();const es=new T.Scene();es.background=new T.Color(0x2a3140);
+ const mk=c=>new T.MeshBasicMaterial({color:c,side:T.DoubleSide}),add=(w,h,x,y,z,c,la)=>{const p=new T.Mesh(new T.PlaneGeometry(w,h),mk(c));p.position.set(x,y,z);if(la)p.lookAt(0,.6,0);else p.rotation.x=Math.PI/2;es.add(p)};
+ add(15,7.5,0,7.8,.5,0xf4f8ff,false);add(11,3.2,-7.5,3.2,5.2,0xc8e4ff,true);add(10,2.4,8,3.4,2,0xdde8f8,true);add(12,2.4,0,2.8,-9,0xf4f8ff,true);
+ const fl=new T.Mesh(new T.PlaneGeometry(34,34),mk(0x3a4352));fl.position.y=-4;fl.rotation.x=-Math.PI/2;es.add(fl);scene.environment=pm.fromScene(es,.04).texture;pm.dispose()})();
+const orbit={th:.7,ph:1.38,r:7.2,tth:.7,tph:1.38,tr:7.2,idle:0,drag:false,x:0,y:0,pts:new Map(),pd:0};
+const cvs=$('c');
+cvs.addEventListener('pointerdown',e=>{cvs.setPointerCapture&&cvs.setPointerCapture(e.pointerId);orbit.pts.set(e.pointerId,[e.clientX,e.clientY]);orbit.idle=0;if(orbit.pts.size==2){const a=[...orbit.pts.values()];orbit.pd=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])}});
+cvs.addEventListener('pointermove',e=>{const p=orbit.pts.get(e.pointerId);if(!p)return;orbit.idle=0;
+ if(orbit.pts.size==1){orbit.tth-=(e.clientX-p[0])*.008;orbit.tph=Math.max(.55,Math.min(1.52,orbit.tph-(e.clientY-p[1])*.006))}
+ p[0]=e.clientX;p[1]=e.clientY;if(orbit.pts.size==2){const a=[...orbit.pts.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);orbit.tr=Math.max(4,Math.min(13,orbit.tr*orbit.pd/(d||1)));orbit.pd=d}});
+['pointerup','pointercancel'].forEach(t=>cvs.addEventListener(t,e=>orbit.pts.delete(e.pointerId)));
+cvs.addEventListener('wheel',e=>{e.preventDefault();orbit.tr=Math.max(4,Math.min(13,orbit.tr*(1+e.deltaY*.001)));orbit.idle=0},{passive:false});
+// ---------- garage data
+let library=[],mods=new Map(),insts=new Map(),cur=null,sel=Object.assign({id:'sedan',hex:null,pi:-1},rd(LS_SEL,{}));
+const compile=code=>new Function('THREE',code)(THREE);
+async function codeOf(c){if(c.code)return c.code;const r=await fetch('cars/'+c.file);if(!r.ok)throw Error('missing '+c.file);return c.code=await r.text()}
+async function loadLibrary(){let idx=[];try{idx=await (await fetch('cars/index.json')).json()}catch(e){}
+ library=idx.map(b=>({id:b.id,name:b.name,builtin:true,file:b.file}));rd(LS_CARS,[]).forEach(c=>library.push({id:c.id,name:c.name,builtin:false,code:c.code}))}
+async function getMod(c){if(mods.has(c.id))return mods.get(c.id);const m=compile(await codeOf(c));if(!m||typeof m.make!='function')throw Error('car file must return an object with make()');mods.set(c.id,m);return m}
+// ---------- list + selection
+function renderList(){const ul=$('list');ul.innerHTML='';library.forEach(c=>{const li=document.createElement('li');li.className=c.id==sel.id?'on':'';
+  li.innerHTML='<b></b>';li.firstChild.textContent=c.name;const s=document.createElement('small');s.textContent=c.builtin?'Built in':'Uploaded';li.firstChild.appendChild(s);
+  if(!c.builtin){const d=document.createElement('button');d.className='del';d.title='Remove from garage';d.textContent='✕';d.onclick=e=>{e.stopPropagation();removeCar(c.id)};li.appendChild(d)}
+  li.onclick=()=>choose(c.id,true);ul.appendChild(li)})}
+async function choose(id,resetColor){const c=library.find(x=>x.id==id)||library[0];if(!c)return;
+ try{const m=await getMod(c);if(resetColor){sel.hex=null;sel.pi=-1}sel.id=c.id;
+  insts.forEach(i=>i.group.visible=false);let i=insts.get(c.id);
+  if(!i){i=m.make({color:null,renderer:R});if(!i||!i.group||!i.group.isObject3D)throw Error('make() must return {group: THREE.Object3D}');scene.add(i.group);insts.set(c.id,i)}
+  i.group.visible=true;cur={c,m,i};paintNow();renderList();renderBar()}
+ catch(e){status('✖ '+c.name+': '+e.message);if(c.id!='sedan'&&library.some(x=>x.id=='sedan'))choose('sedan',true)}}
+function paintNow(){if(!cur||!cur.i.setColor)return;const p=cur.m.paints&&cur.m.paints[sel.pi];cur.i.setColor(sel.hex,p||null)}
+function renderBar(){const {c,m,i}=cur;$('carTitle').innerHTML='';$('carTitle').textContent=c.name;const sm=document.createElement('small');sm.textContent=i.setColor?'Choose a colour':'This car has no colour options';$('carTitle').appendChild(sm);
+ const sw=$('sw');sw.innerHTML='';if(!i.setColor)return;const paints=m.paints&&m.paints.length?m.paints:DEFAULT_PAINTS;
+ const mkb=(label,bg,on,fn)=>{const b=document.createElement('button');b.className='s'+(on?' on':'');b.title=label;b.style.background=bg;b.onclick=()=>{fn();renderBar()};sw.appendChild(b)};
+ mkb('Default','conic-gradient(#f4f5f7,#8a8f98,#f4f5f7)',sel.hex==null,()=>{sel.hex=null;sel.pi=-1;paintNow()});
+ paints.forEach((p,k)=>mkb(p.name+(p.finish?' ('+p.finish+')':''),p.hex||hex6(p.color),sel.hex==p.color&&sel.pi==(m.paints&&m.paints.length?k:-1),()=>{sel.hex=p.color;sel.pi=m.paints&&m.paints.length?k:-1;paintNow()}));
+ const cu=document.createElement('input');cu.type='color';cu.id='custom';cu.title='Custom colour';cu.value=hex6(sel.hex==null?0x58bcf2:sel.hex);cu.oninput=e=>{sel.hex=parseInt(e.target.value.slice(1),16);sel.pi=-1;paintNow();sw.querySelectorAll('.s').forEach(b=>b.classList.remove('on'))};sw.appendChild(cu)}
+function status(t){$('status').textContent=t}
+// ---------- upload many car files
+const hash=s=>{let h=2166136261;for(let k=0;k<s.length;k++){h^=s.charCodeAt(k);h=Math.imul(h,16777619)}return (h>>>0).toString(16)};
+const readText=f=>f.text?f.text():new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsText(f)});
+async function addFiles(files){const out=[];
+ for(const f of files){try{if(f.size>1.5e6)throw Error('file is too large (max 1.5 MB)');const code=await readText(f),m=compile(code);
+   if(!m||typeof m.make!='function')throw Error('it must return an object with a make() function (see the template)');
+   const t=m.make({color:null,renderer:R});if(!t||!t.group||!t.group.isObject3D)throw Error('make() must return {group: THREE.Object3D}');
+   t.group.traverse(o=>{if(o.geometry)o.geometry.dispose&&o.geometry.dispose()});
+   const id='u'+hash(code),name=String(m.name||f.name.replace(/\.[^.]+$/,'')).slice(0,60);
+   if(library.some(c=>c.id==id)){out.push('• '+name+' is already in your garage');continue}
+   const cars=rd(LS_CARS,[]);cars.push({id,name,code,added:Date.now()});
+   try{localStorage.setItem(LS_CARS,JSON.stringify(cars))}catch(e){throw Error('garage storage is full — remove a car first')}
+   library.push({id,name,builtin:false,code});mods.set(id,m);out.push('✔ '+name+' added')}
+  catch(e){out.push('✖ '+f.name+': '+e.message)}}
+ renderList();status(out.join('\n'));const last=library[library.length-1];if(last&&!last.builtin&&out.some(x=>x[0]=='✔'))choose(last.id,true)}
+function removeCar(id){localStorage.setItem(LS_CARS,JSON.stringify(rd(LS_CARS,[]).filter(c=>c.id!=id)));library=library.filter(c=>c.id!=id);mods.delete(id);
+ const i=insts.get(id);if(i){scene.remove(i.group);insts.delete(id)}if(sel.id==id){sel={id:'sedan',hex:null,pi:-1};}choose(sel.id,false)}
+$('file').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+const dz=$('drop');['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>addFiles([...e.dataTransfer.files]));
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();if(e.target!==dz&&!dz.contains(e.target))addFiles([...e.dataTransfer.files])});
+$('drive').onclick=()=>{if(!cur)return;localStorage.setItem(LS_SEL,JSON.stringify({id:sel.id,hex:sel.hex,pi:sel.pi}));location.href='car.html'};
+// ---------- loop
+function resize(){const w=innerWidth,h=innerHeight;if(cvs.width!==Math.floor(w*R.getPixelRatio())){R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}}
+let last=performance.now();
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;resize();orbit.idle+=dt;if(orbit.idle>2.5&&!orbit.pts.size)orbit.tth+=dt*.25;
+ const k=1-Math.exp(-dt*9);orbit.th+=(orbit.tth-orbit.th)*k;orbit.ph+=(orbit.tph-orbit.ph)*k;orbit.r+=(orbit.tr-orbit.r)*k;
+ cam.position.set(Math.sin(orbit.ph)*Math.sin(orbit.th)*orbit.r,.6+Math.cos(orbit.ph)*orbit.r,Math.sin(orbit.ph)*Math.cos(orbit.th)*orbit.r);cam.lookAt(0,.6,0);
+ if(cur&&cur.i.animate)cur.i.animate(0,now*.0012,0);R.render(scene,cam)}
+(async()=>{await loadLibrary();if(!library.some(c=>c.id==sel.id))sel={id:'sedan',hex:null,pi:-1};renderList();await choose(sel.id,false);requestAnimationFrame(loop)})();
+</script></body></html>
