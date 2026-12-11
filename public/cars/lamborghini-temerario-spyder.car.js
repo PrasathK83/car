@@ -466,7 +466,7 @@ let materials={},carLightsRefs={},showroomState={currentDriverX:-0.36},trimTrack
         metalness: 0.1,
         roughness: 0.06,
         transparent: true,
-        opacity: 0.54,
+        opacity: 0.24,
         clearcoat: 1.0,
         side: THREE.DoubleSide
       });
@@ -1268,6 +1268,15 @@ let materials={},carLightsRefs={},showroomState={currentDriverX:-0.36},trimTrack
 
         group.add(seatGroup);
       });
+    
+      const addPanel = (w, h, d, y, z) => {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), materials.satinDark);
+        p.position.set(0, y, z);
+        group.add(p);
+      };
+      addPanel(1.86, 0.03, 1.66, 0.17, 0.15);  // cabin floor
+      addPanel(1.84, 0.60, 0.03, 0.47, 0.96);  // footwell wall
+      addPanel(1.18, 0.02, 4.0, 0.16, -0.05);  // underbody
     }
     function buildWheels(group) {
       wheelRig = [];
@@ -1442,7 +1451,10 @@ return{make,PAINT_OPTIONS,SPECS}})();
 return{
  name:'Lamborghini Temerario Spyder',
  paints:LAMBO.PAINT_OPTIONS.map(p=>({name:p.name,finish:p.finish,hex:p.hex,color:p.colorInt,metalness:p.metalness,roughness:p.roughness,clearcoat:p.clearcoat,clearcoatRoughness:p.clearcoatRoughness})),
- seat:[-.36,1.0,-.2],                       // driver's eye position (right-hand drive, like the game's cockpit)
+ seat:[-.30,1.08,-.2],                       // driver's eye position (right-hand drive, like the game's cockpit)
  wheel:{pos:[-.36,.758,.29],rx:-.28},       // steering wheel position + tilt (the driver's hands follow it)
  make(o){const i=LAMBO.make(o.color==null?null:o.color,o.renderer),sc=i.setColor,P0=LAMBO.PAINT_OPTIONS[0];
   i.setColor=(h,f)=>h==null?sc(P0.colorInt,P0):sc(h,f);return i}};
+
+
+

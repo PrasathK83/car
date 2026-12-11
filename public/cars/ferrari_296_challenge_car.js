@@ -1126,7 +1126,9 @@ const FERRARI=(()=>{
               const b = a + 1;
               const c = (i + 1) * stride + j;
               const d = c + 1;
-
+              const zMid = (zStations[i] + zStations[i + 1]) / 2;
+              const sMid = ((j + 0.5) / segsX) * 2 - 1;
+              if (zMid > -0.85 && zMid < 0.8 && Math.abs(sMid) < 0.75) continue;
               indices.push(a, c, d);
               indices.push(a, d, b);
             }
@@ -1149,6 +1151,10 @@ const FERRARI=(()=>{
         rightFlank.castShadow = true;
         rightFlank.receiveShadow = true;
         parent.add(rightFlank);
+                // Dark inner lining for both doors/sides
+        const innerSideMat = new THREE.MeshBasicMaterial({ color: 0x0b0c0f, side: THREE.BackSide });
+        parent.add(new THREE.Mesh(leftFlank.geometry, innerSideMat));
+        parent.add(new THREE.Mesh(rightFlank.geometry, innerSideMat));
 
         const topDeck = new THREE.Mesh(createTopDeckGeometry(), mats.topLivery);
         topDeck.castShadow = true;
@@ -1430,7 +1436,12 @@ const FERRARI=(()=>{
           return mesh;
         }
 
-        const glassDome = createCanopyShell(-0.88, 0.97, mats.glass, 1.0, 0.0, false);
+        const windshieldMat = mats.glass.clone();
+        windshieldMat.opacity = 0.04;
+        windshieldMat.side = THREE.DoubleSide;
+        windshieldMat.depthWrite = false;
+        const glassDome = createCanopyShell(-0.88, 0.97, windshieldMat, 1.0, 0.0, false);
+        glassDome.castShadow = false;
         g.add(glassDome);
 
         const roofPanel = createCanopyShell(-0.74, 0.24, mats.roofLivery, 1.006, 0.004, true);
@@ -1591,6 +1602,18 @@ const FERRARI=(()=>{
         ]);
         interior.add(new THREE.Mesh(new THREE.TubeGeometry(diagCurve, 8, 0.016, 8, false), cageMat));
 
+        const cabinFloor = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.03, 2.0), mats.darkInterior);
+        cabinFloor.position.set(0, 0.13, 0);
+        interior.add(cabinFloor);
+
+        const footWall = new THREE.Mesh(new THREE.BoxGeometry(1.70, 0.55, 0.03), mats.darkInterior);
+        footWall.position.set(0, 0.42, 0.95);
+        interior.add(footWall);
+        const sealMat = new THREE.MeshBasicMaterial({ color: 0x0b0c0f, side: THREE.DoubleSide });
+        const seal = new THREE.Mesh(new THREE.PlaneGeometry(1.84, 3.2), sealMat);
+        seal.rotation.x = -Math.PI / 2;
+        seal.position.set(0, 0.36, 0);
+        interior.add(seal);
         g.add(interior);
 
         const gpsPuck = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 0.014, 16), mats.carbonMatte);
@@ -2292,7 +2315,8 @@ return{make,PAINT_OPTIONS,SPECS:SPEC}})();
 return{
  name:'Ferrari 296 Challenge',
  paints:FERRARI.PAINT_OPTIONS.map(p=>({name:p.name,finish:p.finish,hex:p.hex,color:p.colorInt,metalness:p.metalness,roughness:p.roughness,clearcoat:p.clearcoat,clearcoatRoughness:p.clearcoatRoughness})),
- seat:[-.30,.98,-.18],                      // driver's eye position (right-hand drive, like the game's cockpit)
+ seat:[-.25,.90,-.10],                    // driver's eye position (right-hand drive, like the game's cockpit)
  wheel:{pos:[-.30,.74,.22],rx:-.22},        // steering wheel position + tilt (the driver's hands follow it)
  make(o){const i=FERRARI.make(o.color==null?null:o.color,o.renderer),sc=i.setColor,P0=FERRARI.PAINT_OPTIONS[0];
   i.setColor=(h,f)=>h==null?sc(P0.colorInt,P0):sc(h,f);return i}};
+
